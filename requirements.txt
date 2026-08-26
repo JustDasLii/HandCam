@@ -3,3 +3,4 @@ numpy
 mediapipe
 pyvirtualcam
 PySide6
+pygrabber
