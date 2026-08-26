@@ -1,0 +1,11 @@
+{
+  "camera_index": 0,
+  "resolution": {
+    "width": 1280,
+    "height": 720
+  },
+  "fps": 30,
+  "mode": "2D",
+  "active_effect": "invert",
+  "preview_enabled": true
+}
