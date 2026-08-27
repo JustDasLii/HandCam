@@ -1,15 +1,18 @@
 """
 Einstiegspunkt der Handeffekt-App.
 
-Aktueller Stand: Phase 2 - Erster Effekt (2D-Fläche zwischen beiden Händen).
+Aktueller Stand: Phase 3 - Effekt-Engine als Plugin-System.
 Zeigt Kamerabild inkl. erkanntem Hand-Skelett, gestreckten Fingern pro
 Hand und, sobald an beiden Händen der Zeigefinger gestreckt ist
-(Mittel-, Ring- und kleiner Finger eingeklappt), eine invertierte
-Fläche zwischen Daumen- und Zeigefinger-Spitze beider Hände (4 Punkte
+(Mittel-, Ring- und kleiner Finger eingeklappt), eine Effekt-Fläche
+zwischen Daumen- und Zeigefinger-Spitze beider Hände (4 Punkte
 insgesamt). Der Daumen wird dabei nicht auf seinen Zustand geprüft
 (unzuverlässig, siehe Phase 1), sondern grundsätzlich als aktiv
-behandelt und nur seine Spitzenposition verwendet. Wird in späteren
-Phasen um Plugin-System, 3D-Modus, Output und GUI erweitert.
+behandelt und nur seine Spitzenposition verwendet.
+
+Der aktive Effekt kann per Zifferntasten 1-4 zur Laufzeit gewechselt
+werden, ohne die Pipeline neu zu starten (siehe effects/registry.py).
+Wird in späteren Phasen um 3D-Modus, Output und GUI erweitert.
 """
 
 from capture.camera_source import CameraSource
@@ -21,7 +24,7 @@ from capture.camera_utils import (
 from tracking.hand_tracker import HandTracker
 from tracking.finger_state import get_finger_states, count_extended, format_finger_states
 from effects.polygon_utils import order_points_convex
-from effects.invert_effect import apply_invert_in_polygon
+from effects.registry import AVAILABLE_EFFECTS, get_effect_by_index
 import cv2
 import time
 
@@ -55,6 +58,12 @@ def main():
 
     prev_time = time.time()
     measured_fps = 0.0
+
+    active_effect_index = 0  # Start: erster Effekt in der Registry (Invertierung)
+
+    print("\nVerfügbare Effekte (per Zifferntaste im Kamerafenster wechselbar):")
+    for i, effect in enumerate(AVAILABLE_EFFECTS, start=1):
+        print(f"  [{i}] {effect.name}")
 
     try:
         while True:
@@ -100,12 +109,13 @@ def main():
                     qualifying_tips.append((int(index_tip.x * width_px), int(index_tip.y * height_px)))
 
             # 2D-Effekt nur, wenn BEIDE Hände die Geste zeigen (also 2 Hände x 2 Spitzen = 4 Punkte)
-            if len(qualifying_tips) == 4:
+            active_effect = get_effect_by_index(active_effect_index)
+            if len(qualifying_tips) == 4 and active_effect is not None:
                 ordered_points = order_points_convex(qualifying_tips)
-                apply_invert_in_polygon(frame, ordered_points)
+                active_effect.apply(frame, ordered_points)
 
                 cv2.putText(
-                    frame, "2D-Effekt aktiv", (10, y_offset),
+                    frame, f"2D-Effekt aktiv: {active_effect.name}", (10, y_offset),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2,
                 )
 
@@ -119,10 +129,17 @@ def main():
                 2,
             )
 
-            cv2.imshow("Handeffekt-App (Phase 2)", frame)
+            cv2.imshow("Handeffekt-App (Phase 3)", frame)
 
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
                 break
+            elif ord("1") <= key <= ord("9"):
+                requested_index = key - ord("1")  # '1' -> Index 0, '2' -> Index 1, ...
+                new_effect = get_effect_by_index(requested_index)
+                if new_effect is not None:
+                    active_effect_index = requested_index
+                    print(f"[Effekt-Wechsel] Aktiv: {new_effect.name}")
     finally:
         tracker.close()
         cam.release()
